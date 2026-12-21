@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Assistant Glucose NG",
+        "description": "Inserisci il secret condiviso e configura l'integrazione.",
+        "data": {
+          "shared_secret": "Secret condiviso",
+          "name": "Nome del sensore",
+          "url_prefix": "Prefisso URL",
+          "threshold_low": "Soglia bassa (mg/dL)",
+          "threshold_high": "Soglia alta (mg/dL)",
+          "rate_drop": "Velocità di calo rapido (mg/dL/min)",
+          "max_payload_kb": "Dimensione massima payload (KB)"
+        },
+        "data_description": {
+          "shared_secret": "Il secret configurato nel tuo uploader CGM (Juggluco, xDrip, ecc.). Si consigliano almeno 16 caratteri.",
+          "name": "Nome per identificare il sensore, es. 'Alice' o 'Glucosa'.",
+          "url_prefix": "Prefisso del percorso URL per gli endpoint Nightscout, es. 'hagng'. Non può essere vuoto.",
+          "threshold_low": "Valore di glicemia sotto il quale scatta un avviso di ipoglicemia.",
+          "threshold_high": "Valore di glicemia sopra il quale scatta un avviso di iperglicemia.",
+          "rate_drop": "Velocità di variazione assoluta (mg/dL/min) che fa scattare l'avviso di calo rapido.",
+          "max_payload_kb": "Dimensione massima del corpo di una richiesta accettata da un uploader, in KB (16–16384). Le richieste più grandi vengono rifiutate con HTTP 413. Predefinito: 512."
+        }
+      }
+    },
+    "error": {
+      "range_invalid": "La soglia bassa deve essere minore della soglia alta.",
+      "prefix_required": "Il prefisso URL non può essere vuoto.",
+      "invalid": "Errore imprevisto. Controlla i log di Home Assistant.",
+      "payload_invalid": "Il limite del payload deve essere compreso tra 16 e 16384 KB."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Assistant Glucose NG – opzioni",
+        "description": "Cambia il secret condiviso e la dimensione massima del payload. L'integrazione si ricarica da sola; ricordati di aggiornare il secret anche nell'uploader.",
+        "data": {
+          "shared_secret": "Nuovo secret condiviso",
+          "max_payload_kb": "Dimensione massima payload (KB)"
+        },
+        "data_description": {
+          "shared_secret": "Lascia vuoto per mantenere il secret attuale. Si consigliano almeno 16 caratteri.",
+          "max_payload_kb": "Dimensione massima del corpo di una richiesta accettata da un uploader, in KB (16–16384). Le richieste più grandi vengono rifiutate con HTTP 413. Predefinito: 512."
+        }
+      }
+    },
+    "error": {
+      "secret_in_use": "Questo secret è già usato da un'altra voce di Glucose NG.",
+      "payload_invalid": "Il limite del payload deve essere compreso tra 16 e 16384 KB."
+    }
+  }
+}

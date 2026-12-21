@@ -19,13 +19,16 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 import homeassistant.util.dt as dt_util
 
-from .const import DOMAIN, SIGNAL_NEW_READING, SIGNAL_NEW_TREATMENT, SIGNAL_NEW_DEVICESTATUS
+from .const import (
+    DOMAIN, SIGNAL_NEW_READING, SIGNAL_NEW_TREATMENT, SIGNAL_NEW_DEVICESTATUS,
+    CONF_MAX_PAYLOAD_KB, DEFAULT_MAX_PAYLOAD_KB,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _registered = False      # Views are registered once for all entries
 _registered_prefix = ""  # Tracks which prefix the views were registered under
 
-MAX_BODY_BYTES = 512 * 1024  # 512 KB — guards against memory exhaustion attacks
+# The maximum POST body size is configurable per entry (CONF_MAX_PAYLOAD_KB).
 MAX_ITEMS = 500               # max items processed per POST request
 MAX_HISTORY_COUNT = 1000      # max entries returned per GET request
 
@@ -71,6 +74,51 @@ def _record_auth_failure(remote_ip: str) -> None:
         if excess > 0:
             for ip in sorted(_fail_log, key=lambda k: _fail_log[k][-1])[:excess]:
                 _fail_log.pop(ip, None)
+
+
+def _get_max_body_bytes(hass: HomeAssistant, entry_id: str) -> int:
+    """Max accepted POST body for this entry, in bytes (user-configurable)."""
+    entry_data = hass.data.get(DOMAIN, {}).get("entries", {}).get(entry_id, {})
+    kb = entry_data.get(CONF_MAX_PAYLOAD_KB, DEFAULT_MAX_PAYLOAD_KB)
+    try:
+        return max(1, int(kb)) * 1024
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_PAYLOAD_KB * 1024
+
+
+async def _read_body_limited(request: web.Request, limit: int) -> Optional[bytes]:
+    """
+    Read the request body, giving up as soon as it exceeds `limit` bytes.
+    Returns None when the limit is exceeded, without buffering the whole body.
+    """
+    declared = request.content_length
+    if declared is not None and declared > limit:
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.content.iter_chunked(64 * 1024):
+        total += len(chunk)
+        if total > limit:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+_DATE_FIELDS = ("date", "dateString", "created_at")
+
+
+def _query_bound(query, ops: tuple[str, ...]) -> Optional[str]:
+    """
+    Find a Nightscout-style date bound in the query string, e.g.
+    date$gte=..., find[date][$gt]=..., find[dateString][$lte]=...
+    """
+    for field in _DATE_FIELDS:
+        for op in ops:
+            for key in (f"{field}${op}", f"find[{field}][${op}]"):
+                val = query.get(key)
+                if val:
+                    return val
+    return None
 
 
 def _sha1(s: str) -> str:
@@ -225,11 +273,17 @@ class _BasePostEventView(HomeAssistantView):
             _LOGGER.warning("[%s] %s: authentication failed → 401", req_id, self.__class__.__name__)
             return web.Response(status=HTTPStatus.UNAUTHORIZED, text="unauthorized")
 
+        max_bytes = _get_max_body_bytes(self.hass, entry_id)
+        raw = await _read_body_limited(request, max_bytes)
+        if raw is None:
+            _LOGGER.warning(
+                "[%s] %s: request body exceeds the configured limit (%d KB) → 413",
+                req_id, self.__class__.__name__, max_bytes // 1024,
+            )
+            return web.Response(status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE, text="payload too large")
+
         try:
-            body = await request.text()
-            if len(body.encode()) > MAX_BODY_BYTES:
-                _LOGGER.warning("[%s] %s: request body too large (%d bytes) → 413", req_id, self.__class__.__name__, len(body.encode()))
-                return web.Response(status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE, text="payload too large")
+            body = raw.decode("utf-8")
             _LOGGER.debug("[%s] %s: raw request body: %s", req_id, self.__class__.__name__, body)
             data = json.loads(body)
         except Exception as exc:
@@ -334,6 +388,11 @@ class _BasePostEventView(HomeAssistantView):
             count = min(int(limit_val), MAX_HISTORY_COUNT) if limit_val else 10
         except ValueError:
             count = 10
+        count = max(count, 1)
+
+        # /entries/current(.json) returns only the latest reading, like Nightscout.
+        if request.path.rstrip("/").rsplit("/", 1)[-1] in ("current", "current.json"):
+            count = 1
 
         def _parse_date(date_str):
             try:
@@ -342,15 +401,20 @@ class _BasePostEventView(HomeAssistantView):
                     epoch = epoch / 1000.0
                 return datetime.fromtimestamp(epoch, tz=timezone.utc)
             except (ValueError, OSError, OverflowError):
-                return dt_util.parse_datetime(date_str)
+                pass
+            parsed = dt_util.parse_datetime(date_str)
+            if parsed is None:
+                day = dt_util.parse_date(date_str)  # e.g. 2026-12-01
+                if day is not None:
+                    parsed = datetime(day.year, day.month, day.day)
+            if parsed is not None and parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed
+
+        query = request.rel_url.query
 
         start_time = None
-        query_date_gte = (
-            request.rel_url.query.get("date$gte") or
-            request.rel_url.query.get("created_at$gte") or
-            request.rel_url.query.get("find[date][$gte]") or
-            request.rel_url.query.get("find[created_at][$gte]")
-        )
+        query_date_gte = _query_bound(query, ("gte", "gt"))
         if query_date_gte:
             start_time = _parse_date(query_date_gte)
 
@@ -358,12 +422,7 @@ class _BasePostEventView(HomeAssistantView):
             start_time = dt_util.utcnow() - timedelta(hours=24)
 
         end_time = None
-        query_date_lte = (
-            request.rel_url.query.get("date$lte") or
-            request.rel_url.query.get("created_at$lte") or
-            request.rel_url.query.get("find[date][$lte]") or
-            request.rel_url.query.get("find[created_at][$lte]")
-        )
+        query_date_lte = _query_bound(query, ("lte", "lt"))
         if query_date_lte:
             end_time = _parse_date(query_date_lte)
 
@@ -460,47 +519,58 @@ class _BasePostEventView(HomeAssistantView):
         return web.json_response(ns_entries, status=HTTPStatus.OK)
 
 
+def _entries_extra_urls(base: str) -> list[str]:
+    """Aliases used by Nightscout followers (GlucoDataHandler, xDrip, Diabox...)."""
+    return [
+        f"{base}.json",
+        f"{base}/sgv",
+        f"{base}/sgv.json",
+        f"{base}/current",
+        f"{base}/current.json",
+    ]
+
+
 class _RouteView(_BasePostEventView):
     """ Helper class to register both /endpoint and /endpoint.json easily """
     pass
 
 class GlucoseNGV1EntriesView(_BasePostEventView):
-    name = "api:glucose_ng:v1_entries"
+    name = "api:glucose_ng_fork:v1_entries"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v1/entries"
-        self.extra_urls = [f"{url_base}/api/v1/entries.json"]
+        self.extra_urls = _entries_extra_urls(f"{url_base}/api/v1/entries")
         super().__init__(hass, get_token_map, SIGNAL_NEW_READING)
 
 class GlucoseNGV3EntriesView(_BasePostEventView):
-    name = "api:glucose_ng:v3_entries"
+    name = "api:glucose_ng_fork:v3_entries"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v3/entries"
-        self.extra_urls = [f"{url_base}/api/v3/entries.json"]
+        self.extra_urls = _entries_extra_urls(f"{url_base}/api/v3/entries")
         super().__init__(hass, get_token_map, SIGNAL_NEW_READING)
 
 class GlucoseNGV1TreatmentsView(_BasePostEventView):
-    name = "api:glucose_ng:v1_treatments"
+    name = "api:glucose_ng_fork:v1_treatments"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v1/treatments"
         self.extra_urls = [f"{url_base}/api/v1/treatments.json"]
         super().__init__(hass, get_token_map, SIGNAL_NEW_TREATMENT)
 
 class GlucoseNGV3TreatmentsView(_BasePostEventView):
-    name = "api:glucose_ng:v3_treatments"
+    name = "api:glucose_ng_fork:v3_treatments"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v3/treatments"
         self.extra_urls = [f"{url_base}/api/v3/treatments.json"]
         super().__init__(hass, get_token_map, SIGNAL_NEW_TREATMENT)
 
 class GlucoseNGV1DeviceStatusView(_BasePostEventView):
-    name = "api:glucose_ng:v1_devicestatus"
+    name = "api:glucose_ng_fork:v1_devicestatus"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v1/devicestatus"
         self.extra_urls = [f"{url_base}/api/v1/devicestatus.json"]
         super().__init__(hass, get_token_map, SIGNAL_NEW_DEVICESTATUS)
 
 class GlucoseNGV3DeviceStatusView(_BasePostEventView):
-    name = "api:glucose_ng:v3_devicestatus"
+    name = "api:glucose_ng_fork:v3_devicestatus"
     def __init__(self, hass, get_token_map, url_base):
         self.url = f"{url_base}/api/v3/devicestatus"
         self.extra_urls = [f"{url_base}/api/v3/devicestatus.json"]
@@ -514,7 +584,7 @@ class GlucoseNGV2AuthView(HomeAssistantView):
     or 401 if the token does not match any registered entry.
     """
     requires_auth = False
-    name = "api:glucose_ng:v2_auth"
+    name = "api:glucose_ng_fork:v2_auth"
 
     def __init__(self, hass: HomeAssistant, get_token_map: Callable[[], dict[str, str]], url_base: str):
         self.hass = hass
@@ -560,7 +630,7 @@ class GlucoseNGStatusView(HomeAssistantView):
     Authentication is required.
     """
     requires_auth = False
-    name = "api:glucose_ng:v1_status"
+    name = "api:glucose_ng_fork:v1_status"
 
     def __init__(self, get_token_map: Callable[[], dict[str, str]], url_base: str):
         self._get_token_map = get_token_map
@@ -669,7 +739,7 @@ class GlucoseNGVersionView(HomeAssistantView):
     Authentication is required.
     """
     requires_auth = False
-    name = "api:glucose_ng:v3_version"
+    name = "api:glucose_ng_fork:v3_version"
 
     def __init__(self, get_token_map: Callable[[], dict[str, str]], url_base: str):
         self._get_token_map = get_token_map
@@ -739,8 +809,8 @@ def register_http_views(hass: HomeAssistant, get_token_map: Callable[[], dict[st
 
 
 def unregister_http_views(hass: HomeAssistant) -> None:
-    global _registered, _registered_prefix
-    _registered = False
-    _registered_prefix = ""
+    # Routes cannot be removed from aiohttp's router once added, so we keep the
+    # "registered" flags: re-registering the same routes on a reload would fail
+    # or create duplicates. The views look the token map up dynamically anyway.
     _fail_log.clear()
-    _LOGGER.debug("HTTP views unregistered")
+    _LOGGER.debug("No entries left: brute-force counters cleared (routes stay registered)")

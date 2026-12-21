@@ -10,7 +10,8 @@
           "url_prefix": "URL prefix",
           "threshold_low": "Low threshold (mg/dL)",
           "threshold_high": "High threshold (mg/dL)",
-          "rate_drop": "Rapid drop rate (mg/dL/min)"
+          "rate_drop": "Rapid drop rate (mg/dL/min)",
+          "max_payload_kb": "Maximum payload size (KB)"
         },
         "data_description": {
           "shared_secret": "The secret configured in your CGM uploader (Juggluco, xDrip, etc.). Minimum 16 characters recommended.",
@@ -18,14 +19,36 @@
           "url_prefix": "URL path prefix for the Nightscout endpoints, e.g. 'hagng'. Must not be empty.",
           "threshold_low": "Glucose value below which a hypoglycemia alert fires.",
           "threshold_high": "Glucose value above which a hyperglycemia alert fires.",
-          "rate_drop": "Absolute rate of change (mg/dL/min) that triggers a rapid-drop alert."
+          "rate_drop": "Absolute rate of change (mg/dL/min) that triggers a rapid-drop alert.",
+          "max_payload_kb": "Largest request body accepted from an uploader, in KB (16–16384). Requests above this are rejected with HTTP 413. Default: 512."
         }
       }
     },
     "error": {
       "range_invalid": "Low threshold must be less than High threshold.",
       "prefix_required": "URL prefix must not be empty.",
-      "invalid": "Unexpected error. Check the Home Assistant logs."
+      "invalid": "Unexpected error. Check the Home Assistant logs.",
+      "payload_invalid": "Payload limit must be between 16 and 16384 KB."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Assistant Glucose NG – options",
+        "description": "Change the shared secret and the maximum payload size. The integration reloads automatically; remember to update the secret in your uploader too.",
+        "data": {
+          "shared_secret": "New shared secret",
+          "max_payload_kb": "Maximum payload size (KB)"
+        },
+        "data_description": {
+          "shared_secret": "Leave empty to keep the current secret. Minimum 16 characters recommended.",
+          "max_payload_kb": "Largest request body accepted from an uploader, in KB (16–16384). Requests above this are rejected with HTTP 413. Default: 512."
+        }
+      }
+    },
+    "error": {
+      "secret_in_use": "This secret is already used by another Glucose NG entry.",
+      "payload_invalid": "Payload limit must be between 16 and 16384 KB."
     }
   }
 }
