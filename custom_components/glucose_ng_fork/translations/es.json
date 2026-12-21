@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Assistant Glucose NG",
+        "description": "Introduce el secreto compartido y configura la integración.",
+        "data": {
+          "shared_secret": "Secreto compartido",
+          "name": "Nombre del sensor",
+          "url_prefix": "Prefijo URL",
+          "threshold_low": "Umbral bajo (mg/dL)",
+          "threshold_high": "Umbral alto (mg/dL)",
+          "rate_drop": "Tasa de caída rápida (mg/dL/min)",
+          "max_payload_kb": "Tamaño máximo de payload (KB)"
+        },
+        "data_description": {
+          "shared_secret": "El secreto configurado en tu aplicación CGM (Juggluco, xDrip, etc.). Se recomiendan mínimo 16 caracteres.",
+          "name": "Nombre para identificar el sensor, p. ej. 'Alice' o 'Glucosa'.",
+          "url_prefix": "Prefijo de ruta URL para los endpoints Nightscout, p. ej. 'hagng'. No puede estar vacío.",
+          "threshold_low": "Valor de glucosa por debajo del cual se activa una alerta de hipoglucemia.",
+          "threshold_high": "Valor de glucosa por encima del cual se activa una alerta de hiperglucemia.",
+          "rate_drop": "Tasa de cambio absoluta (mg/dL/min) que activa una alerta de caída rápida.",
+          "max_payload_kb": "Mayor tamaño de petición aceptado desde un uploader, en KB (16–16384). Las peticiones mayores se rechazan con HTTP 413. Por defecto: 512."
+        }
+      }
+    },
+    "error": {
+      "range_invalid": "El umbral bajo debe ser menor que el umbral alto.",
+      "prefix_required": "El prefijo URL no puede estar vacío.",
+      "invalid": "Error inesperado. Revisa los registros de Home Assistant.",
+      "payload_invalid": "El límite de payload debe estar entre 16 y 16384 KB."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Assistant Glucose NG – opciones",
+        "description": "Cambia el secreto compartido y el tamaño máximo de payload. La integración se recarga sola; recuerda actualizar también el secreto en tu uploader.",
+        "data": {
+          "shared_secret": "Nuevo secreto compartido",
+          "max_payload_kb": "Tamaño máximo de payload (KB)"
+        },
+        "data_description": {
+          "shared_secret": "Déjalo vacío para mantener el secreto actual. Se recomiendan mínimo 16 caracteres.",
+          "max_payload_kb": "Mayor tamaño de petición aceptado desde un uploader, en KB (16–16384). Las peticiones mayores se rechazan con HTTP 413. Por defecto: 512."
+        }
+      }
+    },
+    "error": {
+      "secret_in_use": "Este secreto ya lo usa otra entrada de Glucose NG.",
+      "payload_invalid": "El límite de payload debe estar entre 16 y 16384 KB."
+    }
+  }
+}

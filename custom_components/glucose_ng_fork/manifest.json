@@ -1,0 +1,21 @@
+{
+  "domain": "glucose_ng_fork",
+  "name": "Home Assistant Glucose NG (NightScout Gateway)",
+  "after_dependencies": [
+    "recorder"
+  ],
+  "codeowners": [
+    "@programmi-costantino",
+    "@TheBullRing"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/programmi-costantino/home-assistant-glucose-ng/",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/programmi-costantino/home-assistant-glucose-ng/issues",
+  "loggers": [
+    "custom_components.glucose_ng_fork"
+  ],
+  "requirements": [],
+  "version": "1.1.0"
+}

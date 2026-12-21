@@ -12,6 +12,7 @@ from .const import (
     CONF_URL_PREFIX, DEFAULT_URL_PREFIX,
     CONF_LOW, CONF_HIGH, CONF_RATE_DROP,
     DEFAULT_NAME, DEFAULT_LOW, DEFAULT_HIGH, DEFAULT_RATE_DROP,
+    CONF_MAX_PAYLOAD_KB, DEFAULT_MAX_PAYLOAD_KB,
 )
 from .http import register_http_views, unregister_http_views
 
@@ -44,6 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         CONF_LOW: float(entry.data.get(CONF_LOW, DEFAULT_LOW)),
         CONF_HIGH: float(entry.data.get(CONF_HIGH, DEFAULT_HIGH)),
         CONF_RATE_DROP: float(entry.data.get(CONF_RATE_DROP, DEFAULT_RATE_DROP)),
+        CONF_MAX_PAYLOAD_KB: int(entry.data.get(CONF_MAX_PAYLOAD_KB, DEFAULT_MAX_PAYLOAD_KB)),
     }
     hass.data[DOMAIN][_ENTRIES][entry.entry_id] = entry_data
 
@@ -75,8 +77,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry):
-    await async_unload_entry(hass, entry)
-    return await async_setup_entry(hass, entry)
+    # Let Home Assistant do a proper reload (unload + setup). Calling the two
+    # functions by hand left stale update listeners behind after every change.
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -90,8 +93,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "Unloaded entry_id=%s. Remaining entries: %d",
             entry.entry_id, len(hass.data[DOMAIN][_TOKEN_MAP]),
         )
-        # If no entries remain, unregister HTTP views so they can be re-registered
-        # with a potentially different prefix if the integration is re-added.
+        # If no entries remain, reset the brute-force counters. The HTTP routes
+        # themselves stay registered (aiohttp cannot remove them).
         if not hass.data[DOMAIN][_TOKEN_MAP]:
             unregister_http_views(hass)
     return unload_ok

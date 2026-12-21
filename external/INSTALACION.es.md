@@ -31,7 +31,7 @@
    ![FirstView](https://raw.githubusercontent.com/TheBullRing/home-assistant-glucose-ng/main/external/capturas/12-FirstView.png)
 
 ## Instalación manual
-1. Copia `custom_components/glucose_ng/` en `config/custom_components/`.
+1. Copia `custom_components/glucose_ng_fork/` en `config/custom_components/`.
 2. Reinicia Home Assistant.
 
 ---
@@ -135,7 +135,7 @@ curl -X POST "http://TU_HA_IP:8123/hagng/api/v3/treatments"   -H "Content-Type: 
 logger:
   default: info
   logs:
-    custom_components.glucose_ng: debug
+    custom_components.glucose_ng_fork: debug
     homeassistant.components.http: debug
     aiohttp: debug
     aiohttp.client: debug

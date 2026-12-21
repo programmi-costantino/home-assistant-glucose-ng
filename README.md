@@ -4,6 +4,11 @@
 
 # 🩸 Home Assistant Glucose NG (NightScout Gateway)
 
+> ## 🍴 This project is a fork
+> This repository is a **fork** of [TheBullRing/home-assistant-glucose-ng](https://github.com/TheBullRing/home-assistant-glucose-ng).
+> **All credit for the original idea, design and code goes to the original developer, [@TheBullRing](https://github.com/TheBullRing).**
+> This fork (programmi-costantino/home-assistant-glucose-ng) only adds the changes listed in [Changes in this fork](#-changes-in-this-fork). Please keep in mind that issues about the fork belong in *this* repository, not in the original one.
+
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -184,6 +189,17 @@ The event includes `title`, `message`, and `entry_id`.
 
 ---
 
+# 🔧 Changes in this fork
+
+- **Change the shared secret after setup:** *Settings → Devices & services → Glucose NG → Configure*. Leave the field empty to keep the current secret. The integration reloads by itself; remember to update the secret in your uploader too.
+- **Configurable maximum payload size** (default 512 KB, range 16 KB – 16 MB), set when adding the integration and editable later from *Configure*. Larger requests are rejected with HTTP 413 without being fully read into memory.
+- **Follower-friendly read endpoints:** `GET /<prefix>/api/v1/entries/current`, `/entries/sgv` (and their `.json` variants), plus `$gt`/`$lt` and `dateString` filters, so apps in Nightscout *follower / download only* mode can read values back from Home Assistant (see [issue #3](https://github.com/TheBullRing/home-assistant-glucose-ng/issues/3) of the original repo).
+- Fixed the options flow registration and the config entry reload (no more duplicated listeners/routes).
+- Italian translation.
+- **Independent domain:** the integration domain is now `glucose_ng_fork` (folder `custom_components/glucose_ng_fork`), so it can't clash with the original. Entity ids and the `glucose_ng_alert` event are unchanged. Remove the original integration before installing this one; existing entries must be re-created.
+
+---
+
 # 🛠️ Installation
 
 <p align="left">
@@ -240,4 +256,9 @@ The integration requires a non-empty URL prefix (default `hagng`). While this is
 ---
 
 # 📄 License
-MIT
+MIT — see [LICENSE](LICENSE). Original work © 2024 TheBullRing; modifications in this fork © 2026 programmi-costantino.
+
+# 🙏 Credits
+- Original project and author: **[TheBullRing](https://github.com/TheBullRing/home-assistant-glucose-ng)** — thank you!
+- This fork: [programmi-costantino](https://github.com/programmi-costantino/home-assistant-glucose-ng)
+
